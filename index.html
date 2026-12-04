@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="color-scheme" content="dark">
+<title>Compilando al límite</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #0d1117;
+  --panel: #161b22;
+  --line: #30363d;
+  --text: #e6edf3;
+  --muted: #8b949e;
+  --green: #3fb950;
+  --amber: #d29922;
+  --red: #f85149;
+  --blue: #58a6ff;
+  --mono: ui-monospace, "Cascadia Code", Consolas, "SF Mono", Menlo, monospace;
+  --sans: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+  /* Escala basada en el viewport: legible en proyector */
+  --u: min(1vw, 1.78vh);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--sans); overflow: hidden; }
+
+.slide {
+  position: absolute; inset: 0;
+  display: none; flex-direction: column; justify-content: center;
+  padding: calc(var(--u) * 4) calc(var(--u) * 7) calc(var(--u) * 6);
+  font-size: calc(var(--u) * 2.4);
+  line-height: 1.35;
+}
+.slide.active { display: flex; }
+
+.tag { font-family: var(--mono); color: var(--green); font-size: calc(var(--u) * 1.7); margin-bottom: calc(var(--u) * 1.5); }
+h1 { font-size: calc(var(--u) * 5); line-height: 1.1; }
+h2 { font-size: calc(var(--u) * 4); line-height: 1.15; margin-bottom: calc(var(--u) * 3); }
+h3 { font-size: calc(var(--u) * 2.6); margin-bottom: calc(var(--u) * .8); }
+.sub { color: var(--muted); font-size: calc(var(--u) * 2.8); margin-top: calc(var(--u) * 2); }
+.muted { color: var(--muted); }
+.mono { font-family: var(--mono); }
+.src { color: var(--muted); font-size: calc(var(--u) * 1.6); margin-top: calc(var(--u) * 2.5); }
+.green { color: var(--green); } .amber { color: var(--amber); } .red { color: var(--red); } .blue { color: var(--blue); }
+
+.grid { display: grid; gap: calc(var(--u) * 2); }
+.g2 { grid-template-columns: repeat(2, 1fr); }
+.g3 { grid-template-columns: repeat(3, 1fr); }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: calc(var(--u) * 2.2); }
+.card.red { border-top: 4px solid var(--red); color: var(--text); }
+.card.amber { border-top: 4px solid var(--amber); color: var(--text); }
+.card.green { border-top: 4px solid var(--green); color: var(--text); }
+.card.blue { border-top: 4px solid var(--blue); color: var(--text); }
+.card p { color: var(--muted); font-size: calc(var(--u) * 2.1); }
+
+.big { font-family: var(--mono); font-size: calc(var(--u) * 9); line-height: 1; font-weight: 700; }
+.quote { font-size: calc(var(--u) * 4); line-height: 1.25; max-width: 85%; }
+.quote::before { content: "“"; color: var(--green); }
+.quote::after { content: "”"; color: var(--green); }
+
+/* Flujo de pasos */
+.flow { display: flex; align-items: center; flex-wrap: wrap; gap: calc(var(--u) * 1.2); }
+.flow .step { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: calc(var(--u) * 1.4) calc(var(--u) * 1.8); }
+.flow .arrow { color: var(--muted); font-family: var(--mono); }
+.loop { font-family: var(--mono); color: var(--amber); margin-top: calc(var(--u) * 1.5); font-size: calc(var(--u) * 1.8); }
+
+/* Terminal */
+.term { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; font-family: var(--mono); font-size: calc(var(--u) * 1.9); padding: calc(var(--u) * 2); margin-bottom: calc(var(--u) * 4); max-width: 60%; }
+.term .row { display: flex; gap: calc(var(--u) * 2); align-items: center; }
+.meter { flex: 1; height: calc(var(--u) * 1.6); background: #21262d; border-radius: 4px; overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--red); }
+
+/* Barras horizontales */
+.bars { display: grid; grid-template-columns: auto 1fr auto; gap: calc(var(--u) * 1) calc(var(--u) * 2); align-items: center; }
+.bars .bar { height: calc(var(--u) * 2.4); background: var(--amber); border-radius: 4px; }
+.bars .bar.top { background: var(--red); }
+.bars .n { font-family: var(--mono); color: var(--muted); }
+
+/* Carga cognitiva */
+.capacity { display: flex; height: calc(var(--u) * 7); border-radius: 8px; overflow: hidden; font-weight: 600; margin-bottom: calc(var(--u) * 1); }
+.capacity div { display: flex; align-items: center; padding: 0 calc(var(--u) * 2); }
+
+/* SPACE */
+.space li { list-style: none; padding: calc(var(--u) * .5) 0; color: var(--muted); }
+.space li b { font-family: var(--mono); color: var(--text); }
+.space li.hl { color: var(--text); }
+.space li.hl b { color: var(--green); }
+.strike { text-decoration: line-through; text-decoration-color: var(--red); text-decoration-thickness: 3px; color: var(--muted); font-family: var(--mono); margin-bottom: calc(var(--u) * 3); }
+
+ul.clean { list-style: none; }
+ul.clean li { padding: calc(var(--u) * .6) 0; }
+ul.clean li::before { content: "› "; color: var(--green); font-family: var(--mono); }
+
+.refs li { font-size: calc(var(--u) * 1.6); color: var(--muted); padding: calc(var(--u) * .35) 0; list-style: none; }
+
+/* Barra inferior */
+#hud { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; padding: calc(var(--u) * 1) calc(var(--u) * 2); font-family: var(--mono); font-size: calc(var(--u) * 1.4); color: var(--muted); pointer-events: none; }
+#progress { position: fixed; left: 0; bottom: 0; height: 3px; background: var(--green); transition: width .2s; }
+
+/* Notas del orador (tecla N) */
+#notes { position: fixed; left: 0; right: 0; bottom: 0; max-height: 45vh; overflow: auto; background: #010409ee; border-top: 2px solid var(--green); padding: 1.2rem 2rem 2.5rem; font-size: 1.15rem; line-height: 1.5; display: none; }
+#notes.show { display: block; }
+.slide .notes { display: none; }
+
+/* Pantallas pequeñas (celular): una columna y desplazamiento vertical */
+@media (max-width: 700px) {
+  :root { --u: 5px; }
+  .slide { justify-content: flex-start; overflow-y: auto; padding: 24px max(5vw,16px) 56px; font-size: 16px; }
+  .grid.g2, .grid.g3 { grid-template-columns: 1fr; }
+  .card p, .refs li { font-size: 14px; }
+  .term { max-width: 100%; }
+}
+
+@media print {
+  html, body { overflow: visible; height: auto; }
+  .slide { position: relative; display: flex; height: 100vh; page-break-after: always; }
+  #hud, #progress, #notes { display: none !important; }
+}
+</style>
+</head>
+<body>
+
+<!-- ============ BLOQUE 1: El incidente en producción ============ -->
+
+<section class="slide" data-block="1 · Mi historia">
+  <div class="term">
+    <div class="row"><span>CPU</span><div class="meter"><i style="width:100%"></i></div><span class="red">100%</span></div>
+    <div class="row" style="margin-top:.6em"><span>MEM</span><div class="meter"><i style="width:99%"></i></div><span class="red">99%</span></div>
+    <div class="muted" style="margin-top:.8em">$ uptime → 2 años sin mantenimiento</div>
+  </div>
+  <h1>Compilando al límite</h1>
+  <p class="sub">Anatomía del Burnout en TI y cómo refactorizar nuestra forma de trabajar</p>
+  <p class="mono amber" style="margin-top:calc(var(--u)*3)">// Lo que pasa cuando “la documentación es el empleado”</p>
+  <aside class="notes">Si les pregunto cuántos aquí han visto un servidor al 99 % de CPU durante meses y la solución del negocio fue "reinícialo el fin de semana que el lunes aguanta"… ¿cuántos hemos tratado a nuestro propio cerebro exactamente igual? No es una charla de RR. HH. Les hablo como desarrollador senior que colapsó trabajando al límite: un post-mortem técnico y basado en evidencia.</aside>
+</section>
+
+<section class="slide" data-block="1 · Mi historia">
+  <p class="tag">// mi arquitectura del colapso (2022–2024)</p>
+  <h2 class="mono">while (true) {</h2>
+  <div class="flow" style="margin-left:calc(var(--u)*4)">
+    <span class="step green">Calma</span><span class="arrow">→</span>
+    <span class="step red">Tormenta</span><span class="arrow">→</span>
+    <span class="step amber">Falso alivio</span><span class="arrow">↺</span>
+  </div>
+  <h2 class="mono" style="margin-top:calc(var(--u)*2)">}</h2>
+  <div class="grid g2" style="margin-top:calc(var(--u)*1)">
+    <div class="card">Legado en <b>Visual Basic 6.0</b> · sin documentación</div>
+    <div class="card">Licitaciones + <b>MVPs al vuelo</b></div>
+    <div class="card">Equipo de 4 · <b>2 programadores con experiencia</b> cargando todo + enseñar a un nuevo</div>
+    <div class="card"><b>Side project</b> hasta las 2:00 a.m.</div>
+  </div>
+  <aside class="notes">Equipo de cuatro, dos programadores con experiencia repartiéndonos todo: licitaciones, MVPs al vuelo, revisar el código de otros y enseñar a un compañero nuevo. Todo mientras manteníamos un legado en VB6 sin documentación: la documentación era el empleado. En 2024, un cliente grande pidió algo que no sabíamos hacer. Mi error propio: un side project, mal definido, con plazos imposibles, programando hasta la 1 o 2 a.m.</aside>
+</section>
+
+<section class="slide" data-block="1 · Mi historia">
+  <p class="tag">// burnout ≠ cansancio</p>
+  <h2>El burnout no es “estar cansado”</h2>
+  <div class="grid g3">
+    <div class="card amber"><h3>1. Agotamiento</h3><p>Sin energía física ni mental</p></div>
+    <div class="card red"><h3>2. Cinismo</h3><p>Desconexión e irritabilidad</p></div>
+    <div class="card blue"><h3>3. Ineficacia</h3><p>Sentir que ya no rindes</p></div>
+  </div>
+  <p style="margin-top:calc(var(--u)*4)"><span class="mono red" style="font-size:calc(var(--u)*6);font-weight:700">90%</span>&nbsp; de quienes sufren burnout severo reporta una afección física o mental asociada</p>
+  <p class="src">Maslach &amp; Leiter, 2016</p>
+  <aside class="notes">Reducirlo a cansancio es un error de diagnóstico. Tres dimensiones: agotamiento, cinismo (irritable al revisar código, todo da igual) e ineficacia. Distinguen entre estar sobrecargado y estar desconectado: el cinismo es el núcleo destructivo, una crisis de recursos y de sentido. Hasta el 90 % con burnout severo presenta dolor físico, trastornos del sueño o depresión.</aside>
+</section>
+
+<!-- ============ BLOQUE 2: Debugging del problema ============ -->
+
+<section class="slide" data-block="2 · Las causas">
+  <p class="tag">// carga mental</p>
+  <h2>Tu memoria RAM tiene límite</h2>
+  <div class="capacity">
+    <div style="flex:40;background:var(--green);color:#0d1117">Esfuerzo útil</div>
+    <div style="flex:60;background:var(--red);color:#0d1117">Esfuerzo desperdiciado</div>
+  </div>
+  <div class="flow muted" style="justify-content:space-between;font-size:calc(var(--u)*1.8)">
+    <span>Resolver el problema de negocio</span><span>Código difícil de leer · saltar entre tareas · sin documentación</span>
+  </div>
+  <div class="grid g3" style="margin-top:calc(var(--u)*4)">
+    <div class="card red">⚠ Menos concentración profunda</div>
+    <div class="card red">⚠ No llegas a dominar nada</div>
+    <div class="card red">⚠ Ya no sientes tuyo el producto</div>
+  </div>
+  <p class="src">Gonçales et al., 2019 (33 estudios) · Team Topologies</p>
+  <aside class="notes">Gonçales y colaboradores revisaron 33 estudios, muchos midiendo la actividad cerebral de programadores: el código difícil de leer y las interrupciones disparan el esfuerzo desperdiciado, que no aporta valor. Team Topologies: los equipos también tienen un límite mental. Alternar soporte VB6, licitaciones, MVPs y enseñar mata el trabajo profundo, el dominio y el sentido de pertenencia.</aside>
+</section>
+
+<section class="slide" data-block="2 · Las causas">
+  <p class="tag">// deuda técnica = código que “dejamos para después”</p>
+  <h2>El costo emocional del código heredado</h2>
+  <p><span class="big red">76%</span></p>
+  <p style="margin:calc(var(--u)*1.5) 0 calc(var(--u)*4)">de los desarrolladores dice que lidiar con código mal hecho o heredado le baja el ánimo</p>
+  <div class="flow">
+    <span class="step">Código mal hecho</span><span class="arrow">→</span>
+    <span class="step">Tiempo perdido y bloqueo</span><span class="arrow">→</span>
+    <span class="step">Baja el ánimo</span><span class="arrow">→</span>
+    <span class="step">“Ya no rindo”</span><span class="arrow">→</span>
+    <span class="step red">Más parches</span>
+  </div>
+  <p class="loop">↺ bucle vicioso</p>
+  <p class="src">Evans Data Corp, citado en Besker et al., 2020</p>
+  <aside class="notes">Besker y colegas: entrevistas, encuestas y 473 registros de tiempo desperdiciado. El legado sin documentación genera impotencia, inseguridad y frustración. La deuda baja la moral, la moral baja te hace percibir más ineficacia, y produces nuevos parches que agrandan la deuda.</aside>
+</section>
+
+<section class="slide" data-block="2 · Las causas">
+  <p class="tag">// estudio DORA 2024 · +39 000 profesionales · 10 años</p>
+  <h2>Prioridades que cambian y la paradoja de la IA</h2>
+  <div class="grid g2">
+    <div class="card red">
+      <h3>Cambiar de prioridad cada semana</h3>
+      <p>Aumento sustancial del burnout.<br>Ni buen liderazgo ni buena documentación lo compensan.</p>
+    </div>
+    <div class="card amber">
+      <h3>+25 % de uso de IA</h3>
+      <ul class="clean">
+        <li><span class="green mono">+7.5 %</span> documentación</li>
+        <li><span class="green mono">+3.4 %</span> calidad de código</li>
+        <li><span class="red mono">0</span> reducción del burnout ni del trabajo tedioso</li>
+      </ul>
+    </div>
+  </div>
+  <p class="sub">Las herramientas rápidas no arreglan una mala gestión.</p>
+  <aside class="notes">Cambiar el foco cada semana por urgencias comerciales dispara el burnout, y ni líderes fuertes ni buena documentación lo neutralizan. La IA mejora documentación y calidad, pero no reduce burnout ni el trabajo tedioso (reuniones improductivas, burocracia, mala planificación), e incluso puede volver más inestables las entregas si se entregan cambios demasiado grandes.</aside>
+</section>
+
+<section class="slide" data-block="2 · Las causas">
+  <p class="tag">// lo que mides, lo rompes</p>
+  <p class="strike" style="font-size:calc(var(--u)*2.4)">Productividad = cambios subidos / horas sentado / tareas cerradas</p>
+  <h2>Medir bien: 5 cosas, no una</h2>
+  <ul class="space" style="font-size:calc(var(--u)*3)">
+    <li class="hl"><b>S</b>atisfacción y bienestar <span class="green">← la primera alarma</span></li>
+    <li><b>P</b>roductos y resultados</li>
+    <li><b>A</b>ctividad</li>
+    <li><b>C</b>omunicación y colaboración</li>
+    <li><b>E</b>ficiencia y concentración</li>
+  </ul>
+  <p class="src">Marco SPACE · Forsgren et al., 2021</p>
+  <aside class="notes">Medir solo actividad es un mito peligroso. Un pico de actividad suele ser fuerza bruta con horas extra por fallas de arquitectura o planificación. Esas métricas no ven el trabajo de enseñar, revisar con criterio ni apagar incendios. Cuando cae la satisfacción, la caída de productividad y el burnout ya vienen en camino.</aside>
+</section>
+
+<section class="slide" data-block="2 · Las causas">
+  <p class="tag">// infraestructura · soporte · proyectos</p>
+  <h2>¿No eres dev? Levanta la mano</h2>
+  <div class="grid g2">
+    <div class="card"><p class="mono" style="font-size:calc(var(--u)*1.6)">Legado sin documentación</p><h3>→ El servidor sin parchar que solo uno sabe reiniciar</h3></div>
+    <div class="card"><p class="mono" style="font-size:calc(var(--u)*1.6)">Side project a las 2 a.m.</p><h3>→ La alerta de madrugada</h3></div>
+    <div class="card"><p class="mono" style="font-size:calc(var(--u)*1.6)">MVPs al vuelo</p><h3>→ Cambios de alcance cada semana</h3></div>
+    <div class="card"><p class="mono" style="font-size:calc(var(--u)*1.6)">Deuda técnica</p><h3>→ La cola de tickets que nunca baja</h3></div>
+  </div>
+  <aside class="notes">[Pregunta en vivo] Levante la mano quien no sea dev y se sintió identificado. Espera. Lo conté desde el código, pero es lo mismo: en infraestructura, el servidor que nadie parcha y solo una persona sabe reiniciar; la alerta a las 3 a.m. En proyectos, el alcance que cambia cada semana. En soporte, la cola de tickets que nunca baja. Mismo bucle, distinto uniforme.</aside>
+</section>
+
+<!-- ============ BLOQUE 3: Logs de error ============ -->
+
+<section class="slide" data-block="3 · Las señales">
+  <p class="tag">// encuesta a 2 220 desarrolladores</p>
+  <h2>Cuando el programador se quema, el código también se rompe</h2>
+  <div class="bars">
+    <span>Baja productividad</span><div class="bar top" style="width:100%"></div><span class="n">59</span>
+    <span>Baja calidad de código</span><div class="bar top" style="width:51%"></div><span class="n">30</span>
+    <span>Pérdida de motivación</span><div class="bar" style="width:36%"></div><span class="n">21</span>
+    <span>Desconectarse del trabajo</span><div class="bar" style="width:31%"></div><span class="n">18</span>
+    <span>Retrasos</span><div class="bar" style="width:31%"></div><span class="n">18</span>
+    <span>Baja concentración</span><div class="bar" style="width:27%"></div><span class="n">16</span>
+    <span>Saltarse pasos por apuro</span><div class="bar" style="width:20%"></div><span class="n">12</span>
+  </div>
+  <p class="src">Graziotin et al., 2018 · frecuencia de cada consecuencia reportada</p>
+  <aside class="notes">El malestar no es privado: toca el código. Las dos consecuencias principales son técnicas: productividad y calidad de código. Dejas de hacer las cosas bien, tomas atajos para quitarte la tarea, pierdes la concentración y aparece la desconexión: desde desconectarte de la tarea hasta preguntarte si quieres seguir programando.</aside>
+</section>
+
+<section class="slide" data-block="3 · Las señales">
+  <p class="tag">// procrastinar en “modo guardia”</p>
+  <div class="flow" style="margin-bottom:calc(var(--u)*5)">
+    <span class="step">Tarea que domino “a ojos cerrados”</span><span class="arrow">→</span>
+    <span class="step amber">YouTube en la misma PC, en alerta</span><span class="arrow">→</span>
+    <span class="step">La hago a última hora</span><span class="arrow">→</span>
+    <span class="step red">Sobretiempo y culpa</span>
+  </div>
+  <p class="quote">No es mala gestión del tiempo: es buscar alivio emocional inmediato.</p>
+  <p class="src">Sirois &amp; Pychyl, 2013</p>
+  <aside class="notes">[Hablar pausado] El síntoma más raro y culposo: tareas que sabía hacer, pero las dejaba y veía YouTube en la misma computadora, pendiente por si saltaba una urgencia. "Total, doy un tiempo X y lo saco en menos". Pensé que me volvía flojo. No: bajo estrés crónico la procrastinación es reparación emocional a corto plazo; con recursos agotados el yo presente evade el malestar y le pasa la factura al yo futuro. La culpa alimenta el bloqueo.</aside>
+</section>
+
+<section class="slide" data-block="3 · Las señales">
+  <p class="tag">// el sistema no se apaga solo</p>
+  <h2>La inercia del insomnio</h2>
+  <div class="flow mono" style="font-size:calc(var(--u)*2.2)">
+    <span class="step">1:00 a.m.<br><small class="muted">intento dormir</small></span><span class="arrow">→</span>
+    <span class="step red">⚡<br><small class="muted">salto mental</small></span><span class="arrow">→</span>
+    <span class="step amber">4:30 a.m.<br><small class="muted">despierto</small></span><span class="arrow">→</span>
+    <span class="step">7:00 a.m.<br><small class="muted">a trabajar</small></span>
+  </div>
+  <p class="sub">Proyecto cancelado, side project entregado… y <span class="amber">un mes más</span> de insomnio.</p>
+  <div class="grid g2" style="margin-top:calc(var(--u)*3)">
+    <div class="card"><h3>Cuando más necesitas descansar, menos puedes</h3><p>Sonnentag, 2012</p></div>
+    <div class="card"><h3>Darle vueltas de noche a los errores del día</h3><p>Sonnentag &amp; Wiegelmann, 2024</p></div>
+  </div>
+  <aside class="notes">[Hablar pausado] Me acostaba a la 1, a punto de dormir saltaba una alerta mental y daba vueltas hasta las 4:30; a las 7 a trabajar. Cuando se canceló el proyecto y entregué el side project, el insomnio siguió un mes más: no hay botón de reinicio al terminar la tarea. Cuando más necesitas desconectarte, la activación te lo impide. Rumiar de noche los fallos del día predice el malestar al amanecer.</aside>
+</section>
+
+<!-- ============ BLOQUE 4: El parche y la refactorización ============ -->
+
+<section class="slide" data-block="4 · Qué hacer">
+  <p class="tag">// pedir ayuda</p>
+  <h2>Pedir ayuda no es debilidad</h2>
+  <p class="quote">No era pereza. Era una conducta aprendida frente al estrés crónico.</p>
+  <p class="sub">El primer paso para arreglar algo es dejar de fingir que todo está bien.</p>
+  <aside class="notes">En ese último mes de insomnio pedí ayuda: hablé con un amigo psicólogo. El diagnóstico cambió el juego: no era un defecto de carácter, sino una conducta aprendida. Entender el mecanismo quita la culpa, que es gasolina para procrastinar, y permite aplicar herramientas concretas.</aside>
+</section>
+
+<section class="slide" data-block="4 · Qué hacer">
+  <p class="tag">// lo que hice yo</p>
+  <h2>Qué sí funcionó</h2>
+  <div class="grid g2">
+    <div class="card green">
+      <h3>Matriz de Impacto y Descomposición</h3>
+      <p>Impacto de hacerlo vs. impacto de no hacerlo<br>+ dividir en subtareas mínimas</p>
+    </div>
+    <div class="card green">
+      <h3>Registro Emocional y de Acción</h3>
+      <p>¿Por qué lo pospongo? → ¿Qué siento? → Acción concreta → ¿Cómo me sentí al resolverlo?</p>
+    </div>
+  </div>
+  <div class="card blue" style="margin-top:calc(var(--u)*2)">
+    <h3>Desconectarse de verdad</h3>
+    <p>Casi 3 semanas de vacaciones sin nada de trabajo · Sonnentag, 2012</p>
+  </div>
+  <aside class="notes">No me sirvieron frases motivacionales; me sirvieron dos plantillas y un corte real. Matriz: impacto de hacer vs. no hacer y partir en pasos pequeños para bajar la fricción de arranque. Registro: por qué la pospongo, qué emoción, qué acción y cómo me sentí después; eso reentrena al cerebro. Y casi 3 semanas desconectado: desconectarte bien no te hace menos comprometido, te devuelve más enfocado.</aside>
+</section>
+
+<section class="slide" data-block="4 · Qué hacer">
+  <p class="tag">// de lo personal al equipo</p>
+  <h2>3 reglas para el lunes</h2>
+  <div class="grid g3">
+    <div class="card green"><h3><span class="mono green">1.</span> Ninguna tarea de más de 1 día</h3><p>Lo que toma más de 2–3 días se parte. Ante un legado sin documentación: primero 4–8 horas solo para entenderlo.</p></div>
+    <div class="card amber"><h3><span class="mono amber">2.</span> 2 horas atascado, pide pareja</h3><p>30 minutos con un compañero, por regla y no por debilidad. En la reunión diaria: “¿qué te está trabando?”</p></div>
+    <div class="card blue"><h3><span class="mono blue">3.</span> Una tarea a la vez</h3><p>Adiós al “modo guardia”. Y 15–20% del tiempo reservado para arreglar el código heredado, a la vista.</p></div>
+  </div>
+  <p class="src">DORA, 2024 · Besker et al., 2020 · Team Topologies</p>
+  <aside class="notes">[Toque de humor] Si el lunes llegan diciendo "vamos a hacer terapia cognitivo-conductual en el sprint", los van a mirar raro. Así que lo traduje a tres reglas. 1) Ninguna tarea de más de un día; legado sin documentación: primero unas horas para entenderlo; quitar la incertidumbre quita las ganas de evitar la tarea. 2) Dos horas atascado: 30 minutos en pareja, por regla; en la daily, "¿qué te está trabando y qué necesitas para destrabarlo antes del mediodía?". 3) Una tarea a la vez, se muere el modo guardia; y 15–20 % del tiempo para arreglar lo viejo, no a escondidas ni de madrugada.</aside>
+</section>
+
+<section class="slide" data-block="4 · Qué hacer">
+  <p class="tag">// liderazgo y cultura</p>
+  <h2>Revisar fallas sin culpables y desconectarse de verdad</h2>
+  <div class="grid g3">
+    <div class="card green"><h3>Sin culpables</h3><p>Cuando algo falla se revisa qué falló en el proceso, nunca quién. Criticar a la persona baja la satisfacción del equipo.</p></div>
+    <div class="card blue"><h3>Desconexión real</h3><p>Nada de entregas importantes el viernes por la tarde ni fuera de horario. Turnos de emergencia rotativos, con descanso después.</p></div>
+    <div class="card amber"><h3>Líderes que cuidan</h3><p>Prioridades estables, medir más que la velocidad y cuidar el bienestar del equipo.</p></div>
+  </div>
+  <p class="src">Besker et al., 2020 · Sonnentag, 2012 · DORA, 2024 · Maslach &amp; Leiter, 2016</p>
+  <aside class="notes">Para líderes técnicos y jefes. El cinismo florece sin respeto ni equidad. "No ponemos la foto de nadie en la pared diciendo 'este rompió las reglas'; revisamos qué falló en el proceso". Dejar tareas abiertas bajo presión destruye el sueño: hagan oficial la desconexión, que nadie viva en alerta permanente. Mantener prioridades estables es lo que más ayuda según DORA.</aside>
+</section>
+
+<section class="slide" data-block="Cierre">
+  <p class="tag">// las personas también necesitan mantenimiento</p>
+  <p class="quote" style="max-width:100%">Ningún sistema en producción sobrevive operando al 100 % de su capacidad sin mantenimiento. Ningún equipo de ingeniería tampoco.</p>
+  <p class="mono muted" style="margin-top:calc(var(--u)*6)">Javier Melendez Rojas</p>
+  <aside class="notes">Nadie desplegaría una arquitectura crítica sin monitoreo, sin márgenes de capacidad y con un único punto de falla humano. Si te identificaste con la calma y tormenta, con procrastinar en guardia o con no apagar la cabeza a las 2 a.m.: no esperes a que el servidor se caiga. Pide ayuda y empieza a refactorizar cómo trabajas. Gracias, abro preguntas.</aside>
+</section>
+
+<section class="slide" data-block="Referencias">
+  <p class="tag">// referencias</p>
+  <ul class="refs">
+    <li>Besker, T., Ghanbari, H., Martini, A., &amp; Bosch, J. (2020). The influence of technical debt on software developer morale. <i>Journal of Systems and Software</i>, 167, 110586.</li>
+    <li>Ciobotaru, A. (2024). Mastering team effectiveness: The power of managing cognitive load. Team Topologies.</li>
+    <li>DORA / Google LLC. (2024). <i>Accelerate State of DevOps Report 2024</i>.</li>
+    <li>Forsgren, N., Storey, M.-A., Maddila, C., Zimmermann, T., Houck, B., &amp; Butler, J. (2021). The SPACE of developer productivity. <i>ACM Queue</i>, 19(1), 20–48.</li>
+    <li>Fowler, M. (2022). Team Topologies. martinfowler.com.</li>
+    <li>Gonçales, L., Farias, K., da Silva, B., &amp; Fessler, J. (2019). Measuring the cognitive load of software developers: A systematic mapping study. <i>ICPC</i>, 42–52.</li>
+    <li>Graziotin, D., Fagerholm, F., Wang, X., &amp; Abrahamsson, P. (2018). What happens when software developers are (un)happy. <i>Journal of Systems and Software</i>, 140, 32–47.</li>
+    <li>Maslach, C., &amp; Leiter, M. P. (2016). Understanding the burnout experience. <i>World Psychiatry</i>, 15(2), 103–111.</li>
+    <li>Sirois, F. M., &amp; Pychyl, T. A. (2013). Procrastination and the priority of short-term mood regulation. <i>Social and Personality Psychology Compass</i>, 7(2), 115–127.</li>
+    <li>Sonnentag, S. (2012). Psychological detachment from work during leisure time. <i>Current Directions in Psychological Science</i>, 21(2), 114–118.</li>
+    <li>Sonnentag, S., &amp; Wiegelmann, M. (2024). Not detaching from work during leisure time. <i>Journal of Organizational Behavior</i>.</li>
+  </ul>
+  <aside class="notes">Espacio de preguntas.</aside>
+</section>
+
+<div id="notes"></div>
+<div id="hud"><span id="block"></span><span id="count"></span></div>
+<div id="progress"></div>
+
+<script>
+const slides = [...document.querySelectorAll('.slide')];
+const notes = document.getElementById('notes');
+let i = 0;
+
+function show(n) {
+  i = Math.max(0, Math.min(slides.length - 1, n));
+  slides.forEach((s, k) => s.classList.toggle('active', k === i));
+  document.getElementById('block').textContent = slides[i].dataset.block;
+  document.getElementById('count').textContent = (i + 1) + ' / ' + slides.length;
+  document.getElementById('progress').style.width = ((i + 1) / slides.length * 100) + '%';
+  notes.textContent = slides[i].querySelector('.notes').textContent;
+  history.replaceState(null, '', '#' + (i + 1));
+}
+
+document.addEventListener('keydown', e => {
+  const k = e.key;
+  if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(k)) show(i + 1);
+  else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(k)) show(i - 1);
+  else if (k === 'Home') show(0);
+  else if (k === 'End') show(slides.length - 1);
+  else if (k === 'n' || k === 'N') notes.classList.toggle('show');
+  else if (k === 'f' || k === 'F') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+  else return;
+  e.preventDefault();
+});
+document.addEventListener('click', e => { if (!notes.contains(e.target)) show(e.clientX > innerWidth / 3 ? i + 1 : i - 1); });
+
+show((parseInt(location.hash.slice(1)) || 1) - 1);
+</script>
+</body>
+</html>
